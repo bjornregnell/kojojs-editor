@@ -30,20 +30,12 @@ class ApiService(persistence: ActorRef, user: Option[User], _loginProviders: Seq
   }
 
   override def update(fiddle: FiddleData, id: String): Future[Either[String, FiddleId]] = {
-    // allow update only when user is the same as fiddle author (or fiddle is anonymous)
-    val updateOk = (fiddle.author.map(_.id), user.map(_.userID)) match {
-      case (Some(authorId), Some(userId)) if authorId == userId => true
-      case (None, _)                                            => true
-      case _                                                    => false
-    }
-    if (updateOk) {
-      updateCount.increment()
-      ask(persistence, UpdateFiddle(fiddle, id)).mapTo[Try[FiddleId]].map {
-        case Success(fid) => Right(fid)
-        case Failure(ex)  => Left(ex.toString)
-      }
-    } else {
-      Future.successful(Left("Not allowed to update fiddle"))
+    updateCount.increment()
+    // whether the user may update the fiddle is decided from the stored fiddle, in Persistence
+    ask(persistence, UpdateFiddle(fiddle, id, user.map(_.userID))).mapTo[Try[FiddleId]].map {
+      case Success(fid)                      => Right(fid)
+      case Failure(_: UpdateNotAllowed.type) => Left("Not allowed to update fiddle")
+      case Failure(ex)                       => Left(ex.toString)
     }
   }
 

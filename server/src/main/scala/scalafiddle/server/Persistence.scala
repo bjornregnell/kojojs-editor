@@ -12,6 +12,7 @@ import slick.jdbc.JdbcProfile
 import slick.dbio.{DBIOAction, NoStream}
 
 import scala.util.{Failure, Success, Try}
+import scala.util.control.NoStackTrace
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 import scalafiddle.server.dao.{Fiddle, FiddleAccess, FiddleDAL}
@@ -20,7 +21,10 @@ import scalafiddle.shared.{FiddleData, FiddleId, Library}
 
 case class AddFiddle(fiddle: FiddleData, user: String)
 
-case class UpdateFiddle(fiddle: FiddleData, id: String)
+/** @param user the user who asks for the update, None if not logged in */
+case class UpdateFiddle(fiddle: FiddleData, id: String, user: Option[String])
+
+case object UpdateNotAllowed extends Exception("Not allowed to update fiddle") with NoStackTrace
 
 case class ForkFiddle(fiddle: FiddleData, id: String, version: Int, user: String)
 
@@ -49,6 +53,13 @@ case class AddAccess(fiddleId: String, version: Int, userId: Option[String], emb
 case class FindAccesses(fiddleId: String)
 
 case class FindAccessesBetween(startTime: Long, endTime: Long = System.currentTimeMillis())
+
+object Persistence {
+  val Anonymous = "anonymous"
+
+  /** Anyone may update an anonymous fiddle, otherwise only its owner. */
+  def mayUpdate(owner: String, user: Option[String]): Boolean = owner == Anonymous || user.contains(owner)
+}
 
 class Persistence @Inject()(config: Configuration) extends Actor with ActorLogging {
   val dbConfig = DatabaseConfig.forConfig[JdbcProfile](config.getString("scalafiddle.dbConfig").get)
@@ -122,11 +133,13 @@ class Persistence @Inject()(config: Configuration) extends Actor with ActorLoggi
       }
       res pipeTo sender()
 
-    case UpdateFiddle(fiddle, id) =>
+    case UpdateFiddle(fiddle, id, user) =>
       // find last fiddle version for this id
       val res = db
         .run(dal.findFiddleVersions(id))
         .flatMap {
+          case fiddles if fiddles.nonEmpty && !Persistence.mayUpdate(fiddles.last.user, user) =>
+            Future.successful(Failure(UpdateNotAllowed))
           case fiddles if fiddles.nonEmpty =>
             val latest     = fiddles.last
             val newVersion = latest.version + 1
