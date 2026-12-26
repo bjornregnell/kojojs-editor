@@ -17,6 +17,10 @@ import scala.concurrent.Future
 class GitHubHeaderProvider(httpLayer: HTTPLayer, stateHandler: SocialStateHandler, settings: OAuth2Settings)
     extends GitHubProvider(httpLayer, stateHandler, settings) {
 
+  // Silhouette logs GitHub's answers, access token included, at DEBUG. Log under its own name, where that is off,
+  // and not under this package's name.
+  override val logger = play.api.Logger(classOf[GitHubProvider])
+
   override protected def buildProfile(authInfo: OAuth2Info): Future[Profile] = {
     httpLayer
       .url(settings.apiURL.getOrElse(GitHubHeaderProvider.API))

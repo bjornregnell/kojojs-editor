@@ -12,7 +12,7 @@
         <appender-ref ref="CONSOLE" />
     </appender>
 
-    <root level="DEBUG">
+    <root level="INFO">
         <appender-ref ref="CONSOLE" />
     </root>
 
@@ -29,6 +29,6 @@
     <logger name="com.zaxxer.hikari" level="INFO" />
     <logger name="com.google.inject" level="INFO" />
     <logger name="org.asynchttpclient" level="INFO" />
-    <logger name="scalafiddle" level="DEBUG" />
+    <logger name="scalafiddle" level="INFO" />
 
 </configuration>
