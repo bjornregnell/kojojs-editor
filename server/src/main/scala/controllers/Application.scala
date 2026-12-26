@@ -9,6 +9,7 @@ import javax.inject.{Inject, Named}
 import akka.actor._
 import akka.pattern.ask
 import akka.util.Timeout
+import com.mohiva.play.silhouette.api.actions.UserAwareRequest
 import com.mohiva.play.silhouette.api.{LogoutEvent, Silhouette}
 import kamon.Kamon
 import play.api.mvc._
@@ -31,6 +32,20 @@ import scalafiddle.shared.{Api, FiddleData, Library, UserInfo}
 object Router extends autowire.Server[Js.Value, Reader, Writer] {
   override def read[R: Reader](p: Js.Value) = readJs[R](p)
   override def write[R: Writer](r: R)       = writeJs(r)
+}
+
+object Application {
+
+  /** Programs run in the result frame. Keep it apart from the editor's origin, however it is opened. */
+  val resultFramePolicy = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals"
+
+  /** JSON that can stand inside a script element: no `<`, and no line separators that end a JavaScript string. */
+  def jsonForScript(json: String): String =
+    json.replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+
+  /** Did a page on another site send this request? Browsers always send `Origin` with a POST to another origin. */
+  def fromOtherSite(origin: Option[String], host: String): Boolean =
+    origin.exists(o => !Seq(s"http://$host", s"https://$host").exists(_.equalsIgnoreCase(o)))
 }
 
 class Application @Inject()(
@@ -91,7 +106,7 @@ class Application @Inject()(
 
     loadFiddle(fiddleId, version.toInt, source).map {
       case Success(fd) =>
-        val fdJson = write(fd)
+        val fdJson = Application.jsonForScript(write(fd))
         Ok(views.html.index("Kojo Fiddle", fdJson, if (fiddleId.nonEmpty) Some(s"$fiddleId/$version") else None))
           .withHeaders(CACHE_CONTROL -> "max-age=3600")
       case Failure(ex) =>
@@ -179,12 +194,18 @@ class Application @Inject()(
   }
 
   def resultFrame = Action { request =>
-    Ok(views.html.resultframe()).withHeaders(CACHE_CONTROL -> "max-age=3600")
+    Ok(views.html.resultframe())
+      .withHeaders(CACHE_CONTROL -> "max-age=3600", "Content-Security-Policy" -> Application.resultFramePolicy)
   }
 
   val loginProviders = config.get[Seq[String]]("scalafiddle.loginProviders").map(AllLoginProviders.providers)
 
   def autowireApi(path: String) = silhouette.UserAwareAction.async { implicit request =>
+    if (Application.fromOtherSite(request.headers.get(ORIGIN), request.host)) Future.successful(Forbidden)
+    else callApi(path, request)
+  }
+
+  private def callApi(path: String, request: UserAwareRequest[DefaultEnv, AnyContent]): Future[Result] = {
     val apiService: Api = new ApiService(persistence, request.identity, loginProviders)
 
     // get the request body as JSON
