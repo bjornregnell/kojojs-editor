@@ -1,5 +1,6 @@
 import sbt.Keys._
 import sbt.Project.projectToRef
+import LocalFonts.localFonts
 
 resolvers in ThisBuild += Resolver.jcenterRepo
 
@@ -53,7 +54,8 @@ lazy val server = (project in file("server"))
     // connect to the client project
     scalaJSProjects := clients,
     pipelineStages in Assets := Seq(scalaJSPipeline),
-    pipelineStages := Seq(digest, gzip),
+    localFonts := LocalFonts.stage((target in Assets).value / "local-fonts"),
+    pipelineStages := Seq(localFonts, digest, gzip),
     // compress CSS
     LessKeys.compress in Assets := true,
     scriptClasspath := Seq("../config/") ++ scriptClasspath.value,
