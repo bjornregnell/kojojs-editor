@@ -53,7 +53,8 @@ class UserServiceImpl @Inject()(@Named("persistence") persistence: ActorRef) ext
   /**
     * Saves the social profile for a user.
     *
-    * If a user exists for this profile then update the user, otherwise create a new user with the given profile.
+    * If a user exists for this profile then use that user, otherwise create a new user with the given profile.
+    * The mail address isn't used for anything and the picture is found from the login, so neither is stored.
     *
     * @param profile The social profile to save.
     * @return The user for whom the profile was saved.
@@ -65,9 +66,9 @@ class UserServiceImpl @Inject()(@Named("persistence") persistence: ActorRef) ext
                     profile.firstName,
                     profile.lastName,
                     profile.fullName,
-                    profile.email,
-                    profile.avatarURL,
-                    true)
+                    email = None,
+                    avatarURL = None,
+                    activated = true)
     ask(persistence, AddUser(user)).mapTo[Try[User]].map {
       case Success(u) =>
         u
