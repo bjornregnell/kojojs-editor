@@ -394,7 +394,6 @@ class Application @Inject()(
         case Success(f) =>
           ask(persistence, FindUser(f.user)).mapTo[Try[User]].map {
             case Success(u) =>
-              val user = UserInfo(u.userID, u.name.getOrElse("Anonymous"), u.avatarURL, loggedIn = false)
               Success(
                 FiddleData(
                   f.name,
@@ -403,7 +402,7 @@ class Application @Inject()(
                   f.libraries.flatMap(librarian.findLibrary),
                   librarian.libraries,
                   f.scalaVersion,
-                  Some(user)
+                  Some(u.asAuthor)
                 ))
             case _ =>
               Success(

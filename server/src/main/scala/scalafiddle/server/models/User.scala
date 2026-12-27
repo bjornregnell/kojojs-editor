@@ -2,6 +2,8 @@ package scalafiddle.server.models
 
 import play.silhouette.api.{Identity, LoginInfo}
 
+import scalafiddle.shared.UserInfo
+
 /**
   * The user object.
   *
@@ -10,8 +12,8 @@ import play.silhouette.api.{Identity, LoginInfo}
   * @param firstName Maybe the first name of the authenticated user.
   * @param lastName Maybe the last name of the authenticated user.
   * @param fullName Maybe the full name of the authenticated user.
-  * @param email Maybe the email of the authenticated provider.
-  * @param avatarURL Maybe the avatar URL of the authenticated provider.
+  * @param email Not stored for new users.
+  * @param avatarURL Not stored for new users, see `avatar`.
   * @param activated Indicates that the user has activated its registration.
   */
 case class User(userID: String,
@@ -23,6 +25,13 @@ case class User(userID: String,
                 avatarURL: Option[String],
                 activated: Boolean)
     extends Identity {
+
+  /** The user's picture, found from the login. Only for showing users their own. */
+  def avatar: Option[String] =
+    if (loginInfo.providerID == "github") Some(s"https://avatars.githubusercontent.com/u/${loginInfo.providerKey}?v=4") else None
+
+  /** What others may see of the author of a fiddle. No picture, since fetching it tells GitHub who is reading. */
+  def asAuthor: UserInfo = UserInfo(userID, name.getOrElse("Anonymous"), None, loggedIn = false)
 
   /**
     * Tries to construct a name.

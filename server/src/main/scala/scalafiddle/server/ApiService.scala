@@ -46,7 +46,7 @@ class ApiService(persistence: ActorRef, user: Option[User], _loginProviders: Seq
 
   override def userInfo(): UserInfo =
     user.fold(UserInfo("", "", None, loggedIn = false))(u =>
-      UserInfo(u.userID, u.name.getOrElse("Anonymous"), u.avatarURL, loggedIn = true))
+      UserInfo(u.userID, u.name.getOrElse("Anonymous"), u.avatar, loggedIn = true))
 
   override def listFiddles(): Future[Seq[FiddleVersions]] = {
     user match {
