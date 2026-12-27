@@ -39,6 +39,10 @@ object Application {
   /** Programs run in the result frame. Keep it apart from the editor's origin, however it is opened. */
   val resultFramePolicy = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals"
 
+  /** For pages that refer to assets by their versioned names. Those names change with a new build and the old ones are gone,
+    * so the browser has to ask for the page each time. The assets themselves can be cached. */
+  val pageCache = "no-cache"
+
   /** JSON that can stand inside a script element: no `<`, and no line separators that end a JavaScript string. */
   def jsonForScript(json: String): String =
     json.replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
@@ -108,7 +112,7 @@ class Application @Inject()(
       case Success(fd) =>
         val fdJson = Application.jsonForScript(write(fd))
         Ok(views.html.index("Kojo Fiddle", fdJson, if (fiddleId.nonEmpty) Some(s"$fiddleId/$version") else None))
-          .withHeaders(CACHE_CONTROL -> "max-age=3600")
+          .withHeaders(CACHE_CONTROL -> Application.pageCache)
       case Failure(ex) =>
         NotFound
     }
@@ -195,7 +199,7 @@ class Application @Inject()(
 
   def resultFrame = Action { request =>
     Ok(views.html.resultframe())
-      .withHeaders(CACHE_CONTROL -> "max-age=3600", "Content-Security-Policy" -> Application.resultFramePolicy)
+      .withHeaders(CACHE_CONTROL -> Application.pageCache, "Content-Security-Policy" -> Application.resultFramePolicy)
   }
 
   val loginProviders = config.get[Seq[String]]("scalafiddle.loginProviders").map(AllLoginProviders.providers)
