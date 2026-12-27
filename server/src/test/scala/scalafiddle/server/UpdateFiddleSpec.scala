@@ -1,6 +1,7 @@
 package scalafiddle.server
 
 import akka.actor.{ActorSystem, Props}
+import akka.pattern.ask
 import com.mohiva.play.silhouette.api.LoginInfo
 import com.typesafe.config.ConfigFactory
 import org.scalatest.{BeforeAndAfterAll, FlatSpec, Matchers}
@@ -10,6 +11,7 @@ import slick.jdbc.JdbcProfile
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
+import scala.util.Try
 import scalafiddle.server.dao.FiddleDAL
 import scalafiddle.server.models.User
 import scalafiddle.shared.{FiddleData, FiddleId, UserInfo}
@@ -57,6 +59,15 @@ class UpdateFiddleSpec extends FlatSpec with Matchers with BeforeAndAfterAll {
     for (who <- Seq(bo, None); author <- Seq(None, Some("anna"), Some("bo")))
       await(api(who).update(data(author), id)) shouldBe Left("Not allowed to update fiddle")
     await(api(anna).update(data(Some("anna")), id)) shouldBe Right(FiddleId(id, 1))
+  }
+
+  "A fork" should "have its own id and point to the original" in {
+    val id   = saved(anna).id
+    val fork = await(api(bo).fork(data(None), id, 0)).right.get
+    fork.id should not be id
+    val stored = await(persistence.ask(FindFiddle(fork.id, 0))(15.seconds).mapTo[Try[dao.Fiddle]]).get
+    stored.parent shouldBe Some(s"$id/0")
+    stored.user shouldBe "bo"
   }
 
   "An unknown fiddle" should "give an error" in {
