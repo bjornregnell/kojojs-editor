@@ -250,7 +250,12 @@ object FiddleEditor {
             div(cls := "ui teal basic button")(
               Icon.compass,
               a(href := "https://docs.kogics.net/contribute-code.html", target := "_blank", "Contribute Code")
-            )
+            ),
+            if (ScalaFiddleConfig.sourceURL.nonEmpty)
+              div(cls := "ui teal basic button")(
+                a(href := ScalaFiddleConfig.sourceURL, target := "_blank", "Source Code")
+              )
+            else EmptyVdom
           )
         )
       )
