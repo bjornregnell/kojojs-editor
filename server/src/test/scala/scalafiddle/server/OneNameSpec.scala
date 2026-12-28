@@ -1,8 +1,9 @@
 package scalafiddle.server
 
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
-class OneNameSpec extends FlatSpec with Matchers {
+class OneNameSpec extends AnyFlatSpec with Matchers {
   def target(name: String, path: String, query: String = "", method: String = "GET") =
     OneNameFilter.target("https://main.example", Seq("other.example"), method, name, path, path + query)
 

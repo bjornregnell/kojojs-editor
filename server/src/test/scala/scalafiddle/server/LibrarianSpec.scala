@@ -1,8 +1,9 @@
 package scalafiddle.server
 
-import org.scalatest._
+import org.scalatest.matchers.should.Matchers
+import org.scalatest.wordspec.AnyWordSpec
 
-class LibrarianSpec extends WordSpec with Matchers {
+class LibrarianSpec extends AnyWordSpec with Matchers {
   "Librarian" should {
     "load local libraries" in {
       val librarian =

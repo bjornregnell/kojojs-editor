@@ -1,10 +1,12 @@
 package scalafiddle.server
 
-import akka.actor.{ActorSystem, Props}
-import akka.pattern.ask
-import com.mohiva.play.silhouette.api.LoginInfo
+import org.apache.pekko.actor.{ActorSystem, Props}
+import org.apache.pekko.pattern.ask
+import play.silhouette.api.LoginInfo
 import com.typesafe.config.ConfigFactory
-import org.scalatest.{BeforeAndAfterAll, FlatSpec, Matchers}
+import org.scalatest.BeforeAndAfterAll
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 import play.api.Configuration
 import slick.basic.DatabaseConfig
 import slick.jdbc.JdbcProfile
@@ -17,7 +19,7 @@ import scalafiddle.server.models.User
 import scalafiddle.shared.{FiddleData, FiddleId, UserInfo}
 
 /** Who may update a saved fiddle, through ApiService and Persistence with an in-memory database. */
-class UpdateFiddleSpec extends FlatSpec with Matchers with BeforeAndAfterAll {
+class UpdateFiddleSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll {
   // Persistence looks up the database in the global configuration, so use its in-memory profile
   val config = ConfigFactory.parseString("""scalafiddle.dbConfig = "h2"""").withFallback(ConfigFactory.load())
   val system = ActorSystem("test", ConfigFactory.load())
@@ -39,7 +41,7 @@ class UpdateFiddleSpec extends FlatSpec with Matchers with BeforeAndAfterAll {
   def api(u: Option[User]) = new ApiService(persistence, u, Nil)
   def data(author: Option[String]) =
     FiddleData("n", "", "code", Nil, Nil, "2.12", author.map(a => UserInfo(a, a, None, loggedIn = true)))
-  def saved(by: Option[User]): FiddleId = await(api(by).save(data(None))).right.get
+  def saved(by: Option[User]): FiddleId = await(api(by).save(data(None))).toOption.get
 
   val (anna, bo) = (Some(user("anna")), Some(user("bo")))
 
@@ -63,7 +65,7 @@ class UpdateFiddleSpec extends FlatSpec with Matchers with BeforeAndAfterAll {
 
   "A fork" should "have its own id and point to the original" in {
     val id   = saved(anna).id
-    val fork = await(api(bo).fork(data(None), id, 0)).right.get
+    val fork = await(api(bo).fork(data(None), id, 0)).toOption.get
     fork.id should not be id
     val stored = await(persistence.ask(FindFiddle(fork.id, 0))(15.seconds).mapTo[Try[dao.Fiddle]]).get
     stored.parent shouldBe Some(s"$id/0")

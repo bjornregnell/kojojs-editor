@@ -2,17 +2,18 @@ package scalafiddle.server
 
 import ch.qos.logback.classic.{Level, LoggerContext}
 import ch.qos.logback.classic.joran.JoranConfigurator
-import com.mohiva.play.silhouette.api.util.HTTPLayer
-import com.mohiva.play.silhouette.impl.providers.OAuth2Settings
+import play.silhouette.impl.providers.oauth2.GitHubProvider
+import play.silhouette.api.util.HTTPLayer
+import play.silhouette.impl.providers.OAuth2Settings
 import controllers.Application._
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 import scala.concurrent.ExecutionContext.Implicits.global
-import scalafiddle.server.utils.auth.GitHubHeaderProvider
 import scalafiddle.shared.FiddleData
-import upickle.default._
+import scalafiddle.server.JsonFormats._
 
-class IsolationSpec extends FlatSpec with Matchers {
+class IsolationSpec extends AnyFlatSpec with Matchers {
   "Program data in the page" should "not be able to end the script element, and read back the same" in {
     val fd   = FiddleData("a</script>", "<!--", "val x = \"</script><b>\u2028\u2029\"", Nil, Nil, "2.12", None)
     val json = jsonForScript(write(fd))
@@ -43,13 +44,13 @@ class IsolationSpec extends FlatSpec with Matchers {
       implicit val executionContext = global
     }
     val settings = OAuth2Settings(None, "t", None, None, "id", "secret", None)
-    val name     = new GitHubHeaderProvider(http, null, settings).logger.underlyingLogger.getName
+    val name     = new GitHubProvider(http, null, settings).logger.underlyingLogger.getName
     val context  = new LoggerContext
     val conf     = new JoranConfigurator
     conf.setContext(context)
     conf.doConfigure(getClass.getResource("/logback.xml"))
-    for (n <- Seq(name, "scalafiddle.server.utils.auth.GitHubHeaderProvider", "scalafiddle.server.models.services.UserServiceImpl"))
+    for (n <- Seq(name, "scalafiddle.server.utils.auth.GitHubProvider", "scalafiddle.server.models.services.UserServiceImpl"))
       context.getLogger(n).getEffectiveLevel.isGreaterOrEqual(Level.INFO) shouldBe true
-    name should startWith("com.mohiva")
+    name should startWith("play.silhouette")
   }
 }
