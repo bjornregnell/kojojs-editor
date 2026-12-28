@@ -38,7 +38,7 @@
                                 } catch (ex) {
                                     var error = document.createElement("pre");
                                     error.className = "error";
-                                    error.textContent = "ERROR: " + ex.message;
+                                    error.textContent = "ERROR: " + (ex.message || ex);   // Scala.js 0.6 sets no message
                                     result.appendChild(error);
                                 } finally {
                                     e.source.postMessage("evalCompleted", "*");
