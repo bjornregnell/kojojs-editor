@@ -68,7 +68,7 @@ object Settings {
     "org.webjars"                       % "font-awesome"                % "4.6.3" % Provided,
     "org.webjars"                       % "Semantic-UI"                 % versions.semantic % Provided,
     // H2 2.x can't read database files written by 1.x
-    "com.h2database"                    % "h2"                          % "1.4.195",
+    "com.h2database"                    % "h2"                          % "1.4.195" % Test,
     "org.scalatest"                     %% "scalatest"                  % "3.2.19" % Test
   )
 
