@@ -85,13 +85,8 @@ body {
         overflow: visible;
         align-items: center;
 
-        > div > .username {
+        > .username {
           margin-right: 10px;
-          cursor: pointer;
-
-          &:hover {
-            text-decoration: underline;
-          }
         }
       }
       > * > .login {
@@ -431,6 +426,10 @@ i.icon {
 
 .fiddle-list {
   font-family: 'Lato', 'Helvetica Neue', Arial, Helvetica, sans-serif;
+
+  td.time {
+    white-space: nowrap;
+  }
 }
 
 #fiddle-container {
