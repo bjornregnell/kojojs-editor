@@ -23,9 +23,18 @@ object AccountSettings {
     val c            = config.get[Configuration]("scalafiddle.accounts")
     val requireHttps = c.get[Boolean]("requireHttps")
     val asked        = c.get[Boolean]("enabled")
-    // without it the browser would send the log in cookie over http too
-    val safe = !requireHttps || config.get[Boolean]("silhouette.authenticator.secureCookie")
-    if (asked && !safe) log.error("scalafiddle.accounts stays off: it needs silhouette.authenticator.secureCookie = true")
+    val problems = Seq(
+      // without it the browser would send the log in cookie over http too
+      (requireHttps && !config.get[Boolean]("silhouette.authenticator.secureCookie")) ->
+        "it needs silhouette.authenticator.secureCookie = true",
+      // with keys that everybody knows, anybody can make a log in cookie
+      Seq("signer", "crypter").exists(k => config.get[String](s"silhouette.authenticator.$k.key") == "[changeme]") ->
+        "it needs keys of your own in silhouette.authenticator.signer.key and crypter.key"
+    ).collect { case (true, text) => text }
+    if (asked) problems.foreach(p => log.error(s"scalafiddle.accounts stays off: $p"))
+    val safe = problems.isEmpty
+    if (asked && safe && config.get[Seq[String]]("play.http.forwarded.trustedProxies").exists(_.endsWith("/0")))
+      log.warn("play.http.forwarded.trustedProxies trusts everybody, so visitors can choose the address that the limits of scalafiddle.accounts count")
     AccountSettings(
       enabled = asked && safe,
       requireHttps = requireHttps,

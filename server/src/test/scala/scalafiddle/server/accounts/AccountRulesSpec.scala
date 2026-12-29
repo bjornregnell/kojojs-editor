@@ -19,7 +19,7 @@ class AccountRulesSpec extends AnyWordSpec with Matchers {
   "A user name" should {
     "have 3 to 20 Latin letters, digits, - and _, and start with a letter" in {
       for (n <- Seq("abc", "Åsa_99", "çiçek", "ığdır", "a-b", "x" * 20)) withClue(n)(Names.nameError(n) shouldBe None)
-      for (n <- Seq("", "ab", "x" * 21, "1abc", "-abc", "a b c", "a#b1", "a\nbc", "<b>x", "a@b.se", "раsс")) // the last one is Cyrillic
+      for (n <- Seq("", "ab", "x" * 21, "1abc", "-abc", "a b c", "a#b1", "a\nbc", "<b>x", "a@b.se", "ra\u0441\u0441", "\u0251dmin", "k\u1d0fjo", "a\u0000bc", "a\u00d7b")) // also Cyrillic, and Latin letters that look like others
         withClue(n)(Names.nameError(n) shouldBe Some("account.error.name"))
     }
     "not look like an official one" in {
@@ -101,10 +101,10 @@ class AccountRulesSpec extends AnyWordSpec with Matchers {
   }
 
   "A form" should {
-    def from(origin: String*) = AccountController.fromOwnPage(Headers(origin.map("Origin" -> _): _*), "kojo.example")
+    def from(origin: String*) = AccountController.fromOwnPage(Headers(origin.map("Origin" -> _): _*), "kojo.example", secure = true)
     "only be taken from a page of ours" in {
       from("https://kojo.example") shouldBe true
-      for (o <- Seq("https://evil.example", "null", "", "https://kojo.example.evil", "https://kojo.example:8443", "https://kojo.example@evil.example"))
+      for (o <- Seq("http://kojo.example", "https://evil.example", "null", "", "https://kojo.example.evil", "https://kojo.example:8443", "https://kojo.example@evil.example"))
         withClue(o)(from(o) shouldBe false)
       from() shouldBe false
     }
@@ -115,11 +115,16 @@ class AccountRulesSpec extends AnyWordSpec with Matchers {
     "be off by default" in {
       AccountSettings(config).enabled shouldBe false
     }
-    "stay off without a secure cookie" in {
+    "stay off without a secure cookie or with the keys that everybody knows" in {
+      val keys = Seq("signer", "crypter").map(k => s"silhouette.authenticator.$k.key" -> "a key of our own")
       def on(more: (String, Any)*) = AccountSettings(Configuration.from(Map("scalafiddle.accounts.enabled" -> true) ++ more).withFallback(config)).enabled
+      val secure = "silhouette.authenticator.secureCookie" -> true
       on() shouldBe false
-      on("silhouette.authenticator.secureCookie" -> true) shouldBe true
-      on("scalafiddle.accounts.requireHttps"     -> false) shouldBe true
+      on(keys: _*) shouldBe false
+      on(secure) shouldBe false
+      on(secure, keys.head) shouldBe false
+      on(secure +: keys: _*) shouldBe true
+      on(("scalafiddle.accounts.requireHttps" -> false) +: keys: _*) shouldBe true
     }
   }
 

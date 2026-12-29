@@ -10,8 +10,9 @@ object Names {
   val MinPassword = 8
   val MaxPassword = 200
 
-  // Latin letters only: letters of other alphabets can look the same as another user's name
-  private val allowed  = """\p{IsLatin}[\p{IsLatin}0-9_-]*""".r
+  // The Latin letters of European languages only: others can look the same as another user's name
+  private val letter   = """[\p{L}&&[A-Za-z\u00c0-\u024f]]"""
+  private val allowed  = s"$letter(?:$letter|[0-9_-])*".r
   private val reserved = Set("admin", "administrator", "anonymous", "anonym", "anonim", "kojo", "ikojo", "root", "support")
   private val common   = Set("password", "lösenord", "qwertyui", "qwertyuiop", "iloveyou", "sifre123", "abcdefgh", "password1")
 

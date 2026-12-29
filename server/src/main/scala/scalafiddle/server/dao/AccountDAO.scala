@@ -1,5 +1,6 @@
 package scalafiddle.server.dao
 
+import scala.concurrent.ExecutionContext
 import scalafiddle.server.models.User
 
 /**
@@ -57,6 +58,13 @@ trait AccountDAO { self: DriverComponent with FiddleDAO with UserDAO with Access
       endSessions(userId)
     )
 
+  /** The user's own change, if nothing has ended session number `session` since the old password was checked. */
+  def changePassword(userId: String, session: Int, hash: String) =
+    passwordAccounts
+      .filter(a => a.userId === userId && a.session === session && !a.disabled)
+      .map(a => (a.passwordHash, a.temporary, a.session))
+      .update((hash, false, session + 1))
+
   def setDisabled(userId: String, disabled: Boolean) =
     DBIO.seq(passwordAccounts.filter(_.userId === userId).map(_.disabled).update(disabled), endSessions(userId))
 
@@ -67,11 +75,15 @@ trait AccountDAO { self: DriverComponent with FiddleDAO with UserDAO with Access
     passwordAccounts.filter(_.userId === userId).map(_.lastUsed).update(time)
 
   /** Users with this text in their name, and their accounts if they have a password. */
-  def searchUsers(text: String, max: Int) =
+  def searchUsers(text: String, nameKey: String, max: Int) =
     users
       .joinLeft(passwordAccounts)
       .on(_.userID === _.userId)
-      .filter(_._1.fullName.toLowerCase.like(s"%${likeText(text.toLowerCase)}%", '\\'))
+      .filter {
+        case (user, account) =>
+          user.fullName.toLowerCase.like(s"%${likeText(text.toLowerCase)}%", '\\') ||
+            account.map(_.nameKey).like(s"%${likeText(nameKey)}%", '\\').getOrElse(false)
+      }
       .sortBy(_._1.fullName)
       .take(max)
       .result
@@ -91,5 +103,12 @@ trait AccountDAO { self: DriverComponent with FiddleDAO with UserDAO with Access
     fiddles.filter(_.user === userId).delete
 
   def findUnusedAccounts(before: Long) =
-    passwordAccounts.filter(_.lastUsed < before).map(_.userId).result
+    passwordAccounts.filter(_.lastUsed < before).sortBy(_.lastUsed).map(_.userId).result
+
+  /** As `deleteUser`, unless the account has been used after all. */
+  def deleteUnused(userId: String, before: Long)(implicit ec: ExecutionContext) =
+    passwordAccounts.filter(a => a.userId === userId && a.lastUsed < before).delete.flatMap {
+      case 1 => deleteUser(userId).map(_ => true)
+      case _ => DBIO.successful(false)
+    }
 }

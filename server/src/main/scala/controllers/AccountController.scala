@@ -22,8 +22,10 @@ object AccountController {
     * Does the form come from a page of ours? Browsers send Origin with every POST, and it is "null" from the frame where
     * programs run. A request without it is refused.
     */
-  def fromOwnPage(headers: Headers, host: String): Boolean =
-    headers.get("Origin").exists(origin => Try(new URI(origin).getRawAuthority).toOption.exists(a => a != null && a.equalsIgnoreCase(host)))
+  def fromOwnPage(headers: Headers, host: String, secure: Boolean): Boolean =
+    headers.get("Origin").flatMap(o => Try(new URI(o)).toOption).exists { origin =>
+      origin.getRawAuthority != null && origin.getRawAuthority.equalsIgnoreCase(host) && (!secure || origin.getScheme == "https")
+    }
 
   /** Nothing from other sites, no scripts, and not inside a page of somebody else. */
   val policy = "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
@@ -69,7 +71,7 @@ class AccountController @Inject()(silhouette: Silhouette[DefaultEnv], accounts: 
   }
 
   private def post(f: Req => Future[Result]): Action[AnyContent] = show { implicit request =>
-    if (fromOwnPage(request.headers, request.host)) f(request)
+    if (fromOwnPage(request.headers, request.host, request.secure)) f(request)
     else Future.successful(message(Forbidden, "account.error.origin"))
   }
 

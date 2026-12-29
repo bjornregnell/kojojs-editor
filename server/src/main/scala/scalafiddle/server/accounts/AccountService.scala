@@ -29,6 +29,12 @@ case class LoggedIn(user: User, session: Int, temporaryPassword: Boolean) {
 object AccountService {
   val Provider = "password"
 
+  /** Removed at most in one run, the oldest first: if the clock is wrong, there is time to notice. */
+  val MaxRemoved = 20
+
+  /** Passwords that one address can have waiting to be checked. A whole class may log in at once. */
+  val MaxWaiting = 40
+
   /** The id of a user in `scalafiddle.accounts.admins`. */
   def adminId(user: User): String = s"${user.loginInfo.providerID}:${user.loginInfo.providerKey}"
 }
@@ -41,13 +47,17 @@ object AccountService {
 class AccountService(val settings: AccountSettings,
                      persistence: ActorRef,
                      hasher: PasswordHasher,
-                     now: () => Long)(implicit ec: ExecutionContext) {
+                     now: () => Long,
+                     soon: (() => Unit) => Unit)(implicit ec: ExecutionContext) {
   import AccountService._
 
   @Inject()
   def this(settings: AccountSettings, @Named("persistence") persistence: ActorRef, system: ActorSystem, env: Environment)(
       implicit ec: ExecutionContext) = {
-    this(settings, persistence, new PasswordHasher, () => System.currentTimeMillis())
+    this(settings, persistence, new PasswordHasher, () => System.currentTimeMillis(), work => {
+      system.scheduler.scheduleOnce(1.minute)(work())
+      ()
+    })
     if (settings.enabled) {
       if (env.mode != Mode.Prod) Await.ready(createTable(), 30.seconds)
       Await.ready(checkTable(), 30.seconds)
@@ -62,6 +72,8 @@ class AccountService(val settings: AccountSettings,
   private val failuresPerAddress = new Limiter(settings.failuresPerAddress, 15.minutes.toMillis, now)
   private val newPerAddress      = new Limiter(settings.newPerAddress, 1.hour.toMillis, now)
   private val newInTotal         = new Limiter(settings.newInTotal, 24.hours.toMillis, now)
+
+  private val waiting            = new Limiter(MaxWaiting, Long.MaxValue / 4, now)
 
   @volatile private var tableFound = false
   @volatile private var tableAsked = 0L
@@ -102,17 +114,24 @@ class AccountService(val settings: AccountSettings,
   private def orBusy[T](result: => Future[Either[String, T]]): Future[Either[String, T]] =
     result.recover { case _: RejectedExecutionException => Left("account.error.busy") }
 
+  /** Slow work with a password. One address can't fill the queue for everybody else. */
+  private def slowly[T](address: String)(work: => Future[T]): Future[T] = {
+    val from = Limiter.addressKey(address)
+    if (waiting.tryAcquire(from)) work.andThen { case _ => waiting.release(from) }
+    else Future.failed(new RejectedExecutionException("too many from one address"))
+  }
+
   def create(name: String, password: String, address: String): Future[Either[String, LoggedIn]] = orBusy {
     val key = Names.key(name)
     Names.nameError(name).orElse(Names.passwordError(name, password)) match {
-      case Some(error)                                                   => Future.successful(Left(error))
-      case None if !newPerAddress.tryAcquire(Limiter.addressKey(address)) => Future.successful(Left("account.error.tooManyNew"))
+      case Some(error) => Future.successful(Left(error))
       case None =>
         run(_.findAccountByName(key)).flatMap {
-          case Some(_)                            => Future.successful(Left("account.error.nameTaken"))
-          case None if !newInTotal.tryAcquire("") => Future.successful(Left("account.error.tooManyNew"))
+          case Some(_) => Future.successful(Left("account.error.nameTaken"))
+          case None if !newPerAddress.tryAcquire(Limiter.addressKey(address)) || !newInTotal.tryAcquire("") =>
+            Future.successful(Left("account.error.tooManyNew"))
           case None =>
-            hasher.hash(password).flatMap { hash =>
+            slowly(address)(hasher.hash(password)).flatMap { hash =>
               val id      = UUID.randomUUID().toString
               val user    = User(id, LoginInfo(Provider, id), None, None, Some(Names.clean(name)), None, None, activated = true)
               val account = PasswordAccount(id, key, hash, temporary = false, 0, now(), now(), disabled = false)
@@ -130,7 +149,11 @@ class AccountService(val settings: AccountSettings,
 
   def logIn(name: String, password: String, address: String): Future[Either[String, LoggedIn]] = {
     val key = Names.key(name)
-    checked(key, password, address)(run(_.findAccountByName(key))).flatMap {
+    // a name that can't exist is not worth a question
+    val account =
+      if (Names.nameError(name).isDefined) Future.successful(Left("account.error.wrong"))
+      else checked(key, password, address)(run(_.findAccountByName(key)))
+    account.flatMap {
       case Left(error)                        => Future.successful(Left(error))
       case Right(account) if account.disabled => Future.successful(Left("account.error.disabled"))
       case Right(account) =>
@@ -147,19 +170,22 @@ class AccountService(val settings: AccountSettings,
   private def checked(nameKey: String, password: String, address: String)(
       find: => Future[Option[PasswordAccount]]): Future[Either[String, PasswordAccount]] = orBusy {
     val from = Limiter.addressKey(address)
-    if (password.length > Names.MaxPassword || nameKey.length > 2 * Names.MaxName) Future.successful(Left("account.error.wrong"))
+    if (password.length > Names.MaxPassword) Future.successful(Left("account.error.wrong"))
     else if (!failuresPerAddress.tryAcquire(from)) Future.successful(Left("account.error.tooMany"))
     else if (!failuresPerName.tryAcquire(nameKey)) {
       failuresPerAddress.release(from)
       Future.successful(Left("account.error.tooMany"))
     } else
-      find.flatMap(account => hasher.check(password, account.map(_.passwordHash)).map(ok => account.filter(_ => ok))).map {
-        case Some(account) =>
-          failuresPerAddress.release(from)
-          failuresPerName.clear(nameKey)
-          Right(account)
-        case None => Left("account.error.wrong")
-      }
+      find
+        .flatMap(account => slowly(address)(hasher.check(password, account.map(_.passwordHash))).map(ok => account.filter(_ => ok)))
+        .andThen {
+          // only wrong passwords count: not right ones, nor when we had no time to look
+          case Success(None) =>
+          case _ =>
+            failuresPerAddress.release(from)
+            failuresPerName.release(nameKey)
+        }
+        .map(_.toRight("account.error.wrong"))
   }
 
   private def checkedUser(user: User, password: String, address: String): Future[Either[String, PasswordAccount]] =
@@ -175,11 +201,12 @@ class AccountService(val settings: AccountSettings,
       case None =>
         checkedUser(user, current, address).flatMap {
           case Left(error) => Future.successful(Left(error))
-          case Right(_) =>
-            hasher.hash(password).flatMap { hash =>
-              run(dal => dal.setPassword(user.userID, hash, temporary = false).andThen(dal.findAccount(user.userID))).map {
-                case Some(account) => Right(LoggedIn(user, account.session, temporaryPassword = false))
-                case None          => Left("account.error.wrong")
+          case Right(account) =>
+            slowly(address)(hasher.hash(password)).flatMap { hash =>
+              // not if somebody else, such as an administrator, has changed it in the meantime
+              run(_.changePassword(user.userID, account.session, hash)).map {
+                case 1 => Right(LoggedIn(user, account.session + 1, temporaryPassword = false))
+                case _ => Left("account.error.wrong")
               }
             }
         }
@@ -213,17 +240,29 @@ class AccountService(val settings: AccountSettings,
         case Right(_)    => deleteAll(user.userID).map(Right(_))
       } else deleteAll(user.userID).map(Right(_))
 
-  private def deleteAll(userId: String): Future[Unit] =
-    run(dal => dal.deletePrograms(userId).andThen(dal.deleteUser(userId))).map(_ => log.info("An account and its programs were removed"))
+  private def deleteAll(userId: String): Future[Unit] = {
+    def delete() = run(dal => dal.deletePrograms(userId).andThen(dal.deleteUser(userId)))
+    delete().map { _ =>
+      log.info("An account and its programs were removed")
+      // and what was being saved at the same moment
+      soon(() => delete().failed.foreach(e => log.error("Can't remove what was saved during a removal", e)))
+    }
+  }
 
   /** Removes accounts with a password that nobody has used for long. Their programs can still be opened, without a name. */
   def removeUnused(): Future[Int] =
     if (!isOn || settings.unusedDays <= 0) Future.successful(0)
-    else
-      run(_.findUnusedAccounts(now() - settings.unusedDays.days.toMillis))
+    else {
+      val before = now() - settings.unusedDays.days.toMillis
+      run(_.findUnusedAccounts(before))
         .map(_.filterNot(id => settings.admins(s"$Provider:$id")))
-        .flatMap(ids =>
-          ids.foldLeft(Future.successful(0))((done, id) => done.flatMap(n => run(_.deleteUser(id)).map(_ => n + 1))))
+        .flatMap { ids =>
+          if (ids.size > MaxRemoved)
+            log.warn(s"${ids.size} accounts are unused since ${settings.unusedDays} days. $MaxRemoved are removed now and the rest later. Is the clock right?")
+          ids.take(MaxRemoved).foldLeft(Future.successful(0)) { (done, id) =>
+            done.flatMap(n => run(_.deleteUnused(id, before)).map(removed => if (removed) n + 1 else n))
+          }
+        }
         .transform {
           case Success(n) =>
             if (n > 0) log.info(s"$n unused accounts were removed")
@@ -232,11 +271,12 @@ class AccountService(val settings: AccountSettings,
             log.error("Can't remove unused accounts", e)
             Failure(e)
         }
+    }
 
   // For administrators. The caller checks isAdmin
 
   def search(text: String): Future[Seq[(User, Option[PasswordAccount])]] =
-    if (text.trim.isEmpty) Future.successful(Nil) else run(_.searchUsers(text.trim, 50))
+    if (text.trim.isEmpty) Future.successful(Nil) else run(_.searchUsers(text.trim.filterNot(_.isControl), Names.key(text).filterNot(_.isControl), 50))
 
   /** Sets a new password, which is shown once. */
   def resetPassword(userId: String): Future[String] = {

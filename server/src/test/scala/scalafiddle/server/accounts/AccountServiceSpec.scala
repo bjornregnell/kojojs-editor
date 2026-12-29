@@ -44,9 +44,10 @@ class AccountServiceSpec extends AnyWordSpec with Matchers with BeforeAndAfterAl
 
   private def await[T](f: Future[T]): T = Await.result(f, 15.seconds)
 
-  private class Site(settings: AccountSettings = AccountSettings(enabled = true)) {
+  private class Site(settings: AccountSettings = AccountSettings(enabled = true), hasher: PasswordHasher = hasher) {
+    @volatile var later = List.empty[() => Unit]
     @volatile var time = System.currentTimeMillis()
-    val accounts       = new AccountService(settings, persistence, hasher, () => time)
+    val accounts       = new AccountService(settings, persistence, hasher, () => time, work => later ::= work)
     await(accounts.checkTable())
     def create(name: String, password: String = "grön-katt-7", from: String = "192.0.2.1") = await(accounts.create(name, password, from))
     def created(name: String): LoggedIn                                                    = create(name).fold(fail(_), identity)
@@ -112,6 +113,18 @@ class AccountServiceSpec extends AnyWordSpec with Matchers with BeforeAndAfterAl
       s.logIn("klasskamrat") shouldBe Left("account.error.tooMany")
       s.logIn("klasskamrat", from = "192.0.2.77").isRight shouldBe true
     }
+    "not count when we have no time to look, and one address can't fill the queue" in {
+      val slow = new Site(hasher = new PasswordHasher(iterations = 100000, threads = 1))
+      slow.created("köad")
+      slow.created("granne")
+      val many    = Future.sequence((1 to 200).map(_ => slow.accounts.logIn("köad", "grön-katt-7", "192.0.2.1")))
+      val next    = slow.accounts.logIn("granne", "grön-katt-7", "192.0.2.2")
+      val results = await(many)
+      await(next).isRight shouldBe true
+      results.count(_ == Left("account.error.wrong")) shouldBe 0
+      results.count(_.isRight) should (be > 0 and be <= AccountService.MaxWaiting)
+      slow.logIn("köad").isRight shouldBe true
+    }
     "not work through the page for changing the password either" in {
       val s  = new Site
       val in = s.created("bytare")
@@ -154,6 +167,19 @@ class AccountServiceSpec extends AnyWordSpec with Matchers with BeforeAndAfterAl
     }
   }
 
+  "A change of password" should {
+    "lose against an administrator's in the meantime" in {
+      val s  = new Site
+      val in = s.created("kapad")
+      def change(session: Int) =
+        await((persistence ? RunInTransaction(_.changePassword(in.user.userID, session, "tjuvens"))).mapTo[Try[Int]]).get
+      val temporary = await(s.accounts.resetPassword(in.user.userID))
+      change(session = 0) shouldBe 0
+      s.logIn("kapad", temporary).isRight shouldBe true
+      change(session = 1) shouldBe 1
+    }
+  }
+
   "A closed account" should {
     "not be used until it is opened, and then with a new log in" in {
       val s  = new Site
@@ -183,6 +209,11 @@ class AccountServiceSpec extends AnyWordSpec with Matchers with BeforeAndAfterAl
       await(s.accounts.deleteOwn(in.user, "fel-lösenord", "192.0.2.1")) shouldBe Left("account.error.wrong")
       saved(mine) should not be None
       await(s.accounts.deleteOwn(in.user, "grön-katt-7", "192.0.2.1")) shouldBe Right(())
+
+      // a program that was being saved at the same moment
+      val late = save(Some(in.user))
+      s.later.foreach(_())
+      Iterator.continually { Thread.sleep(20); saved(late) }.take(200).find(_.isEmpty) shouldBe Some(None)
 
       s.who(in) shouldBe None
       saved(mine) shouldBe None
@@ -230,6 +261,21 @@ class AccountServiceSpec extends AnyWordSpec with Matchers with BeforeAndAfterAl
     }
   }
 
+  "Removal of unused accounts" should {
+    "take a few at a time, and none that was used after all" in {
+      val before = new Site
+      val ids    = (1 to 25).map(i => before.created(f"gammal-$i%02d").user.userID)
+      def left   = count("password_account", s""""user_id" IN (${ids.map(i => s"'$i'").mkString(",")})""")
+      val s      = new Site
+      s.time = before.time + 401.days.toMillis
+      await((persistence ? RunInTransaction(_.deleteUnused(ids.last, 0))).mapTo[Try[Boolean]]).get shouldBe false
+      await(s.accounts.removeUnused()) shouldBe AccountService.MaxRemoved
+      left should be >= 5
+      Iterator.continually(await(s.accounts.removeUnused())).takeWhile(_ > 0).foreach(_ => ())
+      left shouldBe 0
+    }
+  }
+
   "An administrator" should {
     "be one that the settings name" in {
       val a = new Site().created("vanlig")
@@ -242,6 +288,9 @@ class AccountServiceSpec extends AnyWordSpec with Matchers with BeforeAndAfterAl
       s.created("Sök_Mig")
       s.created("SökXMig")
       await(s.accounts.search("k_m")).map(_._1.name) shouldBe Seq(Some("Sök_Mig"))
+      s.created("İnci_1")
+      await(s.accounts.search("inci")).map(_._1.name) shouldBe Seq(Some("İnci_1"))
+      await(s.accounts.search("İNCİ")).map(_._1.name) shouldBe Seq(Some("İnci_1"))
       await(s.accounts.search("%")) shouldBe Nil
       await(s.accounts.search(" ")) shouldBe Nil
     }
@@ -250,7 +299,7 @@ class AccountServiceSpec extends AnyWordSpec with Matchers with BeforeAndAfterAl
   "Accounts that are off" should {
     "never ask the database" in {
       val nobody   = system.actorOf(Props(new org.apache.pekko.actor.Actor { def receive = { case m => fail(s"asked for $m") } }))
-      val accounts = new AccountService(AccountSettings(enabled = false), nobody, hasher, () => 0L)
+      val accounts = new AccountService(AccountSettings(enabled = false), nobody, hasher, () => 0L, _ => ())
       accounts.isOn shouldBe false
       await(accounts.retrieve(LoginInfo("password", "x#0"))) shouldBe None
       await(accounts.removeUnused()) shouldBe 0

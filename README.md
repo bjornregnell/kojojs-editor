@@ -43,7 +43,7 @@ gives `server/target/universal/server-<version>.zip`, with a start script in `bi
 Off by default. They are for users without a GitHub account, such as children: a made up name and a password, nothing else.
 
 1. Run `server/src/main/resources/accounts.sql` in the database. It adds one table and changes no other
-2. Use https, and set `silhouette.authenticator.secureCookie = true`. Without it the accounts stay off
+2. Use https, and set `silhouette.authenticator.secureCookie = true` and keys of your own in `silhouette.authenticator.signer.key` and `crypter.key`. Without them the accounts stay off
 3. Behind a proxy, set `play.http.forwarded.trustedProxies` to the proxy only. Otherwise visitors can choose which address the limits count
 4. Set `scalafiddle.accounts.enabled = true`, and `contact` and `responsible` for the page about what is stored. The other settings are explained in `application.conf`
 
