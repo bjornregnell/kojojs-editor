@@ -29,7 +29,7 @@ class PersonalDataSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll 
   val profile = CommonSocialProfile(LoginInfo("github", "42"), None, None, Some("Test User"), Some("t@example.com"), Some(picture))
 
   "A log in" should "store neither the mail address nor the address of the picture" in {
-    Await.result(new UserServiceImpl(persistence).save(profile), 15.seconds)
+    Await.result(new UserServiceImpl(persistence, null).save(profile), 15.seconds)
     val user = stored.get
     user.loginInfo shouldBe profile.loginInfo
     user.fullName shouldBe Some("Test User")
