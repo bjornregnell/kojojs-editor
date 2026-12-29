@@ -1,9 +1,11 @@
 package scalafiddle.server
 
-import akka.actor.{Actor, ActorSystem, Props}
-import com.mohiva.play.silhouette.api.LoginInfo
-import com.mohiva.play.silhouette.impl.providers.CommonSocialProfile
-import org.scalatest.{BeforeAndAfterAll, FlatSpec, Matchers}
+import org.apache.pekko.actor.{Actor, ActorSystem, Props}
+import play.silhouette.api.LoginInfo
+import play.silhouette.impl.providers.CommonSocialProfile
+import org.scalatest.BeforeAndAfterAll
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 import scala.concurrent.Await
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -13,7 +15,7 @@ import scalafiddle.server.models.User
 import scalafiddle.server.models.services.UserServiceImpl
 
 /** What is stored about a user who logs in, and what is shown to whom. */
-class PersonalDataSpec extends FlatSpec with Matchers with BeforeAndAfterAll {
+class PersonalDataSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll {
   val system = ActorSystem("personal-data")
 
   override def afterAll(): Unit = Await.result(system.terminate(), 15.seconds)
