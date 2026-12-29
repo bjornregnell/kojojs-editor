@@ -239,12 +239,13 @@ class AccountServiceSpec extends AnyWordSpec with Matchers with BeforeAndAfterAl
   }
 
   "Unused accounts" should {
-    "be removed after 400 days, but not their programs, nor GitHub users, administrators or those in use" in {
+    "be removed after 400 days with their programs, but not GitHub users, administrators or those in use" in {
       val before        = new Site
       val Seq(a, b, c)  = Seq("oanvänd", "använd", "chef").map(before.created)
       val github        = User("gh-2", LoginInfo("github", "4343"), None, None, Some("Old One"), None, None, activated = true)
       await(persistence ? AddUser(github))
       val program = save(Some(a.user))
+      val others  = Seq(save(Some(b.user)), save(Some(github)), save(None))
       val s       = new Site(AccountSettings(enabled = true, admins = Set(AccountService.adminId(c.user))))
       s.time = before.time + 399.days.toMillis
       await(s.accounts.removeUnused()) shouldBe 0
@@ -255,7 +256,8 @@ class AccountServiceSpec extends AnyWordSpec with Matchers with BeforeAndAfterAl
       s.who(a) shouldBe None
       s.who(b) should not be None
       s.who(c) should not be None
-      saved(program) should not be None
+      saved(program) shouldBe None
+      others.foreach(o => saved(o) should not be None)
       count("user", s""""user_id" = '${a.user.userID}'""") shouldBe 0
       count("user", """"user_id" = 'gh-2'""") shouldBe 1
     }

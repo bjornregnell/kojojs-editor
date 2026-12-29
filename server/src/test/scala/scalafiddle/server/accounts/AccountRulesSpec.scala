@@ -131,10 +131,10 @@ class AccountRulesSpec extends AnyWordSpec with Matchers {
   "The texts" should {
     def texts(file: String) =
       Source.fromResource(file)(scala.io.Codec.UTF8).getLines().filter(l => l.contains("=") && !l.startsWith("#")).map(_.span(_ != '=')).toMap
-    "be the same in English and Turkish, with the same arguments" in {
-      val (en, tr) = (texts("messages"), texts("messages.tr"))
+    "be the same in all languages, with the same arguments" in {
+      val en = texts("messages")
       def args(s: String) = """\{\d\}""".r.findAllIn(s).toSet
-      for ((key, text) <- en if key.startsWith("account.")) withClue(key) {
+      for (lang <- Seq("tr", "sv"); tr = texts(s"messages.$lang"); (key, text) <- en if key.startsWith("account.")) withClue(s"$lang $key") {
         tr.keySet should contain(key)
         args(tr(key)) shouldBe args(text)
         // MessageFormat takes a single apostrophe away

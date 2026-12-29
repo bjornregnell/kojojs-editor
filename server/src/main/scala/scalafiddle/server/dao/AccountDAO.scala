@@ -90,7 +90,7 @@ trait AccountDAO { self: DriverComponent with FiddleDAO with UserDAO with Access
 
   private def likeText(text: String) = text.replaceAll("""([\\%_])""", """\\$1""")
 
-  /** The user, the password and who opened what. The programs stay, without a name. */
+  /** The user, the password and who opened what, but not the programs. */
   def deleteUser(userId: String) =
     DBIO.seq(
       accesses.filter(_.userId === userId).map(_.userId).update(None),
@@ -105,10 +105,10 @@ trait AccountDAO { self: DriverComponent with FiddleDAO with UserDAO with Access
   def findUnusedAccounts(before: Long) =
     passwordAccounts.filter(_.lastUsed < before).sortBy(_.lastUsed).map(_.userId).result
 
-  /** As `deleteUser`, unless the account has been used after all. */
+  /** The account and its programs, unless it has been used after all. */
   def deleteUnused(userId: String, before: Long)(implicit ec: ExecutionContext) =
     passwordAccounts.filter(a => a.userId === userId && a.lastUsed < before).delete.flatMap {
-      case 1 => deleteUser(userId).map(_ => true)
+      case 1 => deletePrograms(userId).andThen(deleteUser(userId)).map(_ => true)
       case _ => DBIO.successful(false)
     }
 }

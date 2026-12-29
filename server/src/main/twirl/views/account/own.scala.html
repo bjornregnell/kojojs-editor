@@ -4,7 +4,7 @@
 @views.html.account.error(error)
 @for(key <- done) {<p class="done" role="status">@messages(key)</p>}
 <p>@messages("account.loggedInAs") <strong>@user.name.getOrElse("")</strong></p>
-<p><a class="button" href="@controllers.routes.Application.signOut">@messages("ui.signOut")</a>
+<p><a class="button" href="@controllers.routes.Application.signOut">@messages("account.signOut")</a>
 @if(isAdmin) {<a class="button" href="@controllers.routes.AccountController.admin(None)">@messages("account.admin")</a>}</p>
 @if(hasPassword) {
     <h2>@messages("account.changePassword")</h2>

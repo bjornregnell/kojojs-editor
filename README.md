@@ -50,7 +50,7 @@ Off by default. They are for users without a GitHub account, such as children: a
 With accounts on, the page `/account` has log in, a new password, and "Remove everything", which removes the account and its programs for good. That also works for those who log in with GitHub.
 Those who are named in `scalafiddle.accounts.admins` get `/account/admin`, where they can search for accounts, set a temporary password, close an account or remove it. Your own id is at the bottom of `/account`.
 There is no mail, so a forgotten password can only be replaced by an administrator.
-An account with a password that has not been used for 400 days is removed. Its programs can still be opened.
+An account with a password that has not been used for 400 days is removed, together with its programs.
 
 ## Find your way
 

@@ -12,5 +12,5 @@
 <h2>@messages("account.noAccount")</h2>
 <p><a class="button" href="@controllers.routes.AccountController.createForm">@messages("account.create")</a></p>
 @for(p <- others) {
-    <p><a class="button" href="@controllers.routes.SocialAuthController.authenticate(p.id)">@messages("ui.signInWith", p.name)</a></p>
+    <p><a class="button" href="@controllers.routes.SocialAuthController.authenticate(p.id)">@messages("account.signInWith", p.name)</a></p>
 }

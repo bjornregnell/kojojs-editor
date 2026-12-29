@@ -249,7 +249,7 @@ class AccountService(val settings: AccountSettings,
     }
   }
 
-  /** Removes accounts with a password that nobody has used for long. Their programs can still be opened, without a name. */
+  /** Removes accounts with a password that nobody has used for long, and their programs. */
   def removeUnused(): Future[Int] =
     if (!isOn || settings.unusedDays <= 0) Future.successful(0)
     else {

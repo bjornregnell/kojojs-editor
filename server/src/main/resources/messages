@@ -48,6 +48,8 @@ ui.error.server=The server had a problem (code {0}). Press Run to try again.
 # The account pages, made on the server. An apostrophe must be written twice here, or as ’
 ui.account=Account
 account.title=Your account
+account.signOut=Sign out
+account.signInWith=Sign in with {0}
 account.logIn=Log in
 account.create=Create an account
 account.name=User name
@@ -108,7 +110,7 @@ account.info.github=If you log in with GitHub, we store your number there, and y
 account.info.opened=When somebody opens a saved program, we note the time, the program and the IP address, and who it was if they are logged in.
 account.info.cookie=A cookie in your browser keeps you logged in.
 account.info.use=We use this to run the site, to see how much it is used, and to stop abuse.
-account.info.unused=An account with a password that has not been used for {0} days is removed. Its programs can still be opened, but without the name.
+account.info.unused=An account with a password that has not been used for {0} days is removed, together with its programs.
 account.info.removeTitle=Do you want something removed?
 account.info.remove=Log in and choose “Remove everything” on the page of your account. Backups are overwritten later.
 account.info.contact=Questions about personal data:

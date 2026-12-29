@@ -47,6 +47,8 @@ ui.error.server=Sunucuda bir sorun oluştu (kod {0}). Yeniden denemek için Çal
 # Hesap sayfaları sunucuda hazırlanır. Kesme işareti burada iki kez ya da ’ olarak yazılmalı
 ui.account=Hesap
 account.title=Hesabın
+account.signOut=Çıkış yap
+account.signInWith={0} ile giriş yap
 account.logIn=Giriş yap
 account.create=Hesap oluştur
 account.name=Kullanıcı adı
@@ -107,7 +109,7 @@ account.info.github=GitHub ile giriş yaparsan oradaki numaranı ve orada verdiy
 account.info.opened=Kayıtlı bir program açıldığında zamanı, programı ve IP adresini, giriş yapılmışsa kimin açtığını not ederiz.
 account.info.cookie=Tarayıcındaki bir çerez oturumunu açık tutar.
 account.info.use=Bunları siteyi çalıştırmak, ne kadar kullanıldığını görmek ve kötüye kullanımı durdurmak için kullanırız.
-account.info.unused={0} gün kullanılmayan parolalı hesap silinir. Programları yine açılabilir, ama adsız olarak.
+account.info.unused={0} gün kullanılmayan parolalı hesap, programlarıyla birlikte silinir.
 account.info.removeTitle=Bir şeyin silinmesini mi istiyorsun?
 account.info.remove=Giriş yap ve hesap sayfanda “Her şeyi sil” seçeneğini seç. Yedeklerin üzerine daha sonra yazılır.
 account.info.contact=Kişisel verilerle ilgili sorular:
