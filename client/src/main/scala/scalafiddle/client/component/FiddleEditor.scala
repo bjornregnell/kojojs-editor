@@ -157,7 +157,7 @@ object FiddleEditor {
                     src := s"/resultframe?theme=light"
                   )
                 )
-              case UserFiddleData(fiddles) =>
+              case UserFiddleData(fiddles, local) =>
                 val libMap = props
                   .data()
                   .available
@@ -167,7 +167,16 @@ object FiddleEditor {
                   .toMap
                 div(cls := "output")(
                   div(id := "output")(
+                    // back to what the page shows at first
+                    div(cls := "ui basic button", onClick --> props.dispatch(ShowHelp(ScalaFiddleConfig.helpURL)))(
+                      Messages("ui.closeFiddles")),
                     h1(Messages("ui.myFiddles")),
+                    p(cls := "local-fiddles")(Messages("ui.localFiddles")).when(local),
+                    div(
+                      cls := "ui basic button",
+                      onClick --> CallbackTo(dom.window.confirm(Messages("ui.clearLocalFiddlesConfirm")))
+                        .flatMap(yes => props.dispatch(ClearLocalFiddles).when_(yes))
+                    )(Messages("ui.clearLocalFiddles")).when(local && fiddles.nonEmpty),
                     if (fiddles.isEmpty) {
                       p(Messages("ui.noFiddles"))
                     } else {
