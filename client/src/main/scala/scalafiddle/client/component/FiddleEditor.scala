@@ -238,10 +238,12 @@ object FiddleEditor {
               " and ",
               a(href := "https://github.com/scalafiddle", target := "_blank", color := "black", "ScalaFiddle")
             ),
-            div(cls := "ui orange basic label")(
-              "Hosted at ",
-              a(href := "http://lth.se/programmera", target := "_blank", color := "black", "Lund University")
-            ),
+            if (ScalaFiddleConfig.hostName.nonEmpty)
+              div(cls := "ui orange basic label")(
+                "Hosted at ",
+                a(href := ScalaFiddleConfig.hostURL, target := "_blank", color := "black", ScalaFiddleConfig.hostName)
+              )
+            else EmptyVdom,
             div(cls := "")(
               "\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0"
             ),

@@ -40,7 +40,7 @@ The tables hold personal data: names, email addresses and pictures from the log 
 ## 3. Log in with GitHub
 
 Create an OAuth app in GitHub (Settings, Developer settings, OAuth Apps) with the callback URL `https://kojo.example.org/authenticate/github`. You need its client id and a client secret in the next step.
-Log in only works by the address that is registered there, so send all other names to it.
+Log in only works by the address that is registered there, so send all other names to it. The proxy can do that, or the editor server: `scalafiddle.otherNames = ["www.kojo.example.org"]` in `local.conf`.
 
 ## 4. Settings
 
@@ -78,6 +78,9 @@ silhouette {
 ```
 
 The default keys are public, in this repository. With them, anyone can make a valid session.
+
+The bottom of the page says who hosts it. Give your own `scalafiddle.hostName` and `scalafiddle.hostURL`, or an empty name to leave it out.
+If you run a changed version, `scalafiddle.sourceURL = "https://..."` adds a link to its source code there.
 
 The router and the compilers read environment variables. Put them in `/etc/kojo/kojo.env`, also readable only by those who need it:
 
